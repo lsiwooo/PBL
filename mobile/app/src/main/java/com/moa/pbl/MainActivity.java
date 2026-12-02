@@ -83,7 +83,11 @@ public final class MainActivity extends ComponentActivity {
         microphonePermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
             if (granted) startRecording(); else showMessage("음성 녹음을 위해 마이크 권한이 필요합니다.");
         });
-        if (supabase.isConfigured() && supabase.hasSession()) showJournal(); else showLogin();
+        if (supabase.isConfigured() && supabase.hasSession()) {
+            showJournal();
+        } else {
+            showLogin();
+        }
     }
 
     private void showLogin() {
@@ -181,10 +185,10 @@ public final class MainActivity extends ComponentActivity {
         navigationItems.clear();
         addNavigationItem(navigation, "home", "⌂", "홈");
         addNavigationItem(navigation, "stats", "▥", "통계");
-        addNavigationItem(navigation, "record", "▤", "기록");
-        addNavigationItem(navigation, "feedback", "♧", "소비 피드백");
+        addNavigationItem(navigation, "feedback", "♧", "피드백");
         addNavigationItem(navigation, "mypage", "◎", "마이페이지");
-        shell.addView(navigation, new LinearLayout.LayoutParams(-1, dp(68)));
+        // Navigation height is density-independent; the shell respects Android system bars.
+        shell.addView(navigation, new LinearLayout.LayoutParams(-1, dp(76)));
         setContentView(shell);
         showTab("home");
         loadConsumptionProfile();
@@ -205,7 +209,7 @@ public final class MainActivity extends ComponentActivity {
         boolean lightStatusBar = !"home".equals(tab);
         getWindow().setStatusBarColor(lightStatusBar ? 0xfffffcf7 : 0xff16468f);
         getWindow().getDecorView().setSystemUiVisibility(lightStatusBar ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
-        String[] tabs = {"home", "stats", "record", "feedback", "mypage"};
+        String[] tabs = {"home", "stats", "feedback", "mypage"};
         for (int index = 0; index < tabs.length; index++) {
             navigationItems.get(index).setTextColor(tabs[index].equals(tab) ? 0xff1b4fa3 : 0xff929990);
             navigationItems.get(index).setTypeface(null, tabs[index].equals(tab) ? Typeface.BOLD : Typeface.NORMAL);
@@ -214,8 +218,8 @@ public final class MainActivity extends ComponentActivity {
         status = null;
         if ("home".equals(tab)) showHomeTab();
         else if ("stats".equals(tab)) showStatisticsTab();
-        else if ("record".equals(tab)) showRecordTab();
         else if ("feedback".equals(tab)) showAnalysisTab();
+        else if ("record".equals(tab)) showRecordTab();
         else showMyPageTab();
     }
 
@@ -254,58 +258,149 @@ public final class MainActivity extends ComponentActivity {
         homeContent.addView(chip, params);
     }
 
+
     private void showHomeTab() {
         YearMonth month = selectedMonth;
         long income = totalForMonth("income", month);
         long expenses = totalForMonth("expense", month);
+
+        // 상단 서비스 헤더
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(0, dp(4), 0, dp(16));
+
+        TextView logo = new TextView(this);
+        logo.setText("✦");
+        logo.setTextSize(24);
+        logo.setTextColor(0xffffffff);
+        logo.setGravity(android.view.Gravity.CENTER);
+        logo.setBackground(rounded(0xff1b4fa3, dp(14), 0xff1b4fa3));
+        header.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(10), 0, 0, 0);
+
+        addTo(brand, "소곤소곤 AI", 18, 0xff172642, true);
+        addTo(brand, "지금 내 소비를 기록해요", 11, 0xff397458, false);
+
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView search = new TextView(this);
+        search.setText("⌕");
+        search.setTextSize(26);
+        search.setTextColor(0xff1b4fa3);
+        search.setGravity(android.view.Gravity.CENTER);
+        search.setBackground(rounded(0xffedf2fc, dp(14), 0xffedf2fc));
+        header.addView(search, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        search.setOnClickListener(v -> {
+            ledgerTextField.requestFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                            getSystemService(INPUT_METHOD_SERVICE);
+            imm.showSoftInput(ledgerTextField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+
+        homeContent.addView(header);
+
+        // 잔액 카드
         LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL); hero.setPadding(dp(22), dp(22), dp(22), dp(20));
-        hero.setBackground(rounded(0xff16468f, dp(28), 0xff16468f));
-        LinearLayout monthRow = new LinearLayout(this);
-        monthRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView previous = navArrow("‹", () -> { selectedMonth = selectedMonth.minusMonths(1); showTab("home"); });
-        previous.setTextColor(0xffffffff);
-        TextView monthLabel = new TextView(this);
-        monthLabel.setText(month.getYear() + "년 " + month.getMonthValue() + "월");
-        monthLabel.setTextSize(20); monthLabel.setTextColor(0xffffffff);
-        monthLabel.setTypeface(null, Typeface.BOLD); monthLabel.setGravity(android.view.Gravity.CENTER);
-        monthRow.addView(previous, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        monthRow.addView(monthLabel, new LinearLayout.LayoutParams(0, dp(44), 1));
-        if (month.isBefore(YearMonth.now())) {
-            TextView next = navArrow("›", () -> { selectedMonth = selectedMonth.plusMonths(1); showTab("home"); });
-            next.setTextColor(0xffffffff);
-            monthRow.addView(next, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        } else {
-            TextView spacer = new TextView(this);
-            monthRow.addView(spacer, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        }
-        hero.addView(monthRow);
-        addTo(hero, "남은 금액", 15, 0xffb6c9e7, false);
-        addTo(hero, formatAmount(income - expenses) + "원", 39, 0xffffffff, true);
-        LinearLayout totals = new LinearLayout(this);
-        addTo(totals, "총수입\n" + formatAmount(income) + "원", 14, 0xffffffff, true, 1);
-        addTo(totals, "총지출\n" + formatAmount(expenses) + "원", 14, 0xffffffff, true, 1);
-        hero.addView(totals);
-        LinearLayout.LayoutParams heroParams = matchWrap(); heroParams.setMargins(0, 0, 0, dp(18));
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(18), dp(15), dp(18), dp(15));
+        hero.setBackground(rounded(0xff2459a5, dp(20), 0xff2459a5));
+
+        addTo(hero, month.getYear() + "년 " + month.getMonthValue()
+                + "월 · 남은 예산", 12, 0xffdce8ff, false);
+        addTo(hero, formatAmount(income - expenses) + "원", 25,
+                0xffffffff, true);
+        addTo(hero, "수입 " + formatAmount(income) + "원    지출 "
+                + formatAmount(expenses) + "원", 12, 0xffffffff, false);
+
+        LinearLayout.LayoutParams heroParams = matchWrap();
+        heroParams.setMargins(0, 0, 0, dp(24));
         homeContent.addView(hero, heroParams);
 
-        LinearLayout prompt = clickableCard("✧", "챗봇 비서에게 말해 볼까요?", "오늘 쓴 돈 기록하기", 0xfffff5df, () -> showTab("record"));
-        homeContent.addView(prompt, matchWrap());
-        addText("한눈에 보기", 20, 0xff172642, false);
-        LinearLayout quickRow = new LinearLayout(this);
-        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(0, dp(108), 1); quickParams.setMargins(0, 0, dp(6), 0);
-        quickRow.addView(quickCard("월간 통계", "어디에 많이 썼을까요?", 0xffe8f0ed, "stats"), quickParams);
-        LinearLayout.LayoutParams feedbackParams = new LinearLayout.LayoutParams(0, dp(108), 1); feedbackParams.setMargins(dp(6), 0, 0, 0);
-        quickRow.addView(quickCard("소비 피드백", "이번 달 습관을 확인해요", 0xffedf1fa, "feedback"), feedbackParams);
-        homeContent.addView(quickRow);
-        LinearLayout recentHeader = new LinearLayout(this); recentHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView recent = new TextView(this); recent.setText("최근 소비"); recent.setTextSize(20); recent.setTextColor(0xff172642);
-        recentHeader.addView(recent, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView all = new TextView(this); all.setText("전체보기"); all.setTextColor(0xff597ab5); all.setOnClickListener(v -> showTab("stats")); recentHeader.addView(all);
-        homeContent.addView(recentHeader);
-        addRecentTransactions(5);
-        if (!ledgerLoadError.isEmpty()) addText(ledgerLoadError, 12, 0xffa23f35, false);
+        // 날짜 구분선
+        TextView today = new TextView(this);
+        today.setText("오늘");
+        today.setTextSize(11);
+        today.setTextColor(0xff929aaa);
+        today.setGravity(android.view.Gravity.CENTER);
+        today.setPadding(0, 0, 0, dp(14));
+        homeContent.addView(today, matchWrap());
+
+        // AI 첫 인사
+        addChatBubble("안녕하세요! 오늘은 어떤 소비를 기록할까요?\n"
+                        + "평소 말하듯 입력하면 카테고리와 금액을 알아서 정리해 드려요.",
+                false);
+
+        addText("이렇게 시작해 보세요", 12, 0xff64728a, false);
+
+        // 예시 입력
+        addExample("점심 9,000원 썼어");
+        addExample("이번 달 소비 요약");
+
+        // 음성 입력 버튼
+        recordButton = new Button(this);
+        recordButton.setText("🎙  음성으로 말하기");
+        styleButton(recordButton, 0xff1b4fa3, 0xffffffff);
+        recordButton.setOnClickListener(v -> toggleRecording());
+
+        LinearLayout.LayoutParams voiceParams = matchWrap();
+        voiceParams.setMargins(0, dp(18), 0, dp(8));
+        homeContent.addView(recordButton, voiceParams);
+
+        // 사진 입력 버튼
+        Button photoButton = new Button(this);
+        photoButton.setText("▣  사진으로 입력");
+        styleButton(photoButton, 0xffdce9e1, 0xff315d4b);
+        photoButton.setOnClickListener(v ->
+                showMessage("영수증 사진 인식 기능은 카메라 및 OCR 연동이 필요합니다.")
+        );
+        homeContent.addView(photoButton, matchWrap());
+
+        // 채팅 입력창
+        ledgerTextField = addInput("오늘 무엇을 샀나요?", false);
+        ledgerTextField.setSingleLine(false);
+        ledgerTextField.setMinLines(1);
+        ledgerTextField.setText(ledgerDraft);
+
+        // 전송 버튼
+        addLedgerButton = new Button(this);
+        addLedgerButton.setText("➤ 보내기");
+        styleButton(addLedgerButton, 0xff1b4fa3, 0xffffffff);
+        addLedgerButton.setOnClickListener(v -> addLedgerFromText());
+
+        LinearLayout.LayoutParams sendParams = matchWrap();
+        sendParams.setMargins(0, dp(6), 0, dp(18));
+        homeContent.addView(addLedgerButton, sendParams);
     }
+
+    private void addChatBubble(String message, boolean user) {
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setGravity(user
+                ? android.view.Gravity.END
+                : android.view.Gravity.START);
+
+        TextView bubble = new TextView(this);
+        bubble.setText(message);
+        bubble.setTextSize(13);
+        bubble.setTextColor(0xff172642);
+        bubble.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        int background = user ? 0xffe5efff : 0xffffffff;
+        bubble.setBackground(rounded(background, dp(18), 0xffe2e6ed));
+
+        wrapper.addView(bubble, new LinearLayout.LayoutParams(
+                -2, -2
+        ));
+
+        LinearLayout.LayoutParams params = matchWrap();
+        params.setMargins(0, dp(5), 0, dp(9));
+        homeContent.addView(wrapper, params);
+    }
+
 
     private void showStatisticsTab() {
         addText("월간 통계", 27, 0xff172642, false);
@@ -390,7 +485,7 @@ public final class MainActivity extends ComponentActivity {
         if (editingProfile) {
             homeContent.addView(new ProfileFormView(this, profile, saved -> {
                 showMessage("프로필을 저장하고 있어요.");
-        io.execute(() -> {
+                io.execute(() -> {
                     try {
                         supabase.upsertConsumptionProfile(saved);
                         ProfileStore.clearForAccount(MainActivity.this, supabase.currentAccountEmail());
@@ -643,38 +738,70 @@ public final class MainActivity extends ComponentActivity {
         });
     }
 
+
     private void addLedgerFromText() {
         String transcript = ledgerTextField.getText().toString().trim();
-        if (transcript.isEmpty()) { status.setText("먼저 말하거나 스크립트를 입력하세요."); return; }
+
+        if (transcript.isEmpty()) {
+            showMessage("거래 내용을 입력해 주세요.");
+            return;
+        }
+
         ledgerDraft = transcript;
         addLedgerButton.setEnabled(false);
-        status.setText("거래 내용을 정리하고 가계부에 추가하고 있어요…");
+
+        // 사용자가 입력한 메시지 표시
+        addChatBubble(transcript, true);
+
+        addText("거래 내용을 정리하고 있어요...", 12,
+                0xff64728a, false);
+
         io.execute(() -> {
             try {
                 List<ParsedTransaction> result = ledgerParser.parse(transcript);
+
                 if (result.isEmpty()) {
                     runOnUiThread(() -> {
-                        status.setText("금액이 포함된 거래를 찾지 못했어요. 문장을 확인해 주세요.");
+                        addChatBubble(
+                                "거래 내용을 정확히 파악하지 못했어요. 금액을 포함해서 다시 입력해 주세요.",
+                                false
+                        );                    ledgerDraft = "";
+                        ledgerTextField.setText("");
+
+                        addChatBubble(
+                                "기록 완료했어요!\n"
+                                        + result.size()
+                                        + "건의 거래를 가계부에 저장했어요.\n"
+                                        + "소비 내역은 통계 화면에서도 확인할 수 있어요.",
+                                false
+                        );
+
+                        addLedgerButton.setEnabled(true);
+                        refreshLedgerEntries();
+
                         addLedgerButton.setEnabled(true);
                     });
                     return;
                 }
+
+                // 기존 Supabase 저장 기능 사용
                 supabase.insertLedgerEntries(result);
+
                 runOnUiThread(() -> {
-                    ledgerDraft = "";
-                    if (ledgerTextField != null) ledgerTextField.setText("");
-                    status.setText("가계부에 추가했어요.");
-                    addLedgerButton.setEnabled(true);
-                    refreshLedgerEntries();
                 });
+
             } catch (Exception error) {
                 runOnUiThread(() -> {
-                    status.setText("가계부에 추가하지 못했어요. 내용을 확인하고 다시 시도해 주세요.");
+                    addChatBubble(
+                            "저장에 실패했어요. 네트워크 연결이나 로그인 상태를 확인해 주세요.",
+                            false
+                    );
                     addLedgerButton.setEnabled(true);
                 });
             }
         });
     }
+
 
     private void refreshLedgerEntries() {
         io.execute(() -> {
